@@ -1,0 +1,643 @@
+% XTDB format definition, version 0.1.15 (draft)
+% Written by Claude 2026-12-09, completed 2026-12-10.
+% The formal definition is the schema xtdb.xsd in this directory.
+% Compile: pdflatex xtdb-def.tex (twice)
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{fancyvrb}
+\usepackage{xr-hyper}
+\externaldocument[ex-]{xtdb-explain}
+\usepackage[hidelinks]{hyperref}
+\setlist{itemsep=1pt,topsep=3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\newcommand{\tag}[1]{\texttt{<#1>}}
+\newcommand{\att}[1]{\texttt{#1}}
+% attribute table: name, required, type, meaning
+\newenvironment{atts}{\par\small\tabularx{\textwidth}{@{}llp{2.2cm}X@{}}
+  \toprule Attribute & Req. & Type & Meaning \\ \midrule}
+  {\bottomrule\endtabularx\par}
+\newcommand{\taginfo}[2]{\textit{Inside:} #1. \quad \textit{Contains:} #2.\par}
+\fvset{fontsize=\small,xleftmargin=1em}
+
+\title{XTDB: an XML format for thermodynamic databases\\
+
+  \bigskip
+  
+  \large Draft definition of version 0.1.15}
+
+\bigskip
+
+\author{Bo Sundman}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+
+XTDB is a text format for the model parameters of Calphad databases,
+written in XML. It was proposed by a group of software developers in
+the Calphad journal, {\bf 90} (2025)
+102849\\ (doi:10.1016/j.calphad.2025.102849), where the background and
+the reasons for a format that could be used by several Calphad
+software are explained.  The proposal was based on the TDB format,
+variants of which are used by several software.
+
+An XTDB file is a \emph{work file}: it contains what a program needs
+to calculate the Gibbs energy of each phase, with a short text
+reference for each parameter. It does not contain experimental data,
+uncertainties or extended descriptions of the models, these belong to
+separate documents.
+
+There is no offical site for regulating the XTDB format and as
+software is always developing this document defines the format as it
+is read and written by Open Calphad (OC) version 7. It consists of two
+parts:
+\begin{itemize}
+\item the schema file \texttt{xtdb.xsd}, the formal definition of all tags and
+  attributes, which a program can use to check a file;
+\item this document, which gives the meaning of each tag and attribute and
+  the rules a file must follow.
+\end{itemize}
+The background, the models and complete examples are given in a
+separate document, \emph{XTDB: explanations}
+(\texttt{xtdb-explain.tex}), referred to below as the Explanations.
+The changes in this draft compared to the 2025 paper are listed in
+Section~\ref{ex-sec:changes} of that document.
+
+A software can use the XTDB format without implementing all details below.
+
+\section{General rules}
+
+\paragraph{Checking a file.} Any XTDB file can be checked against the schema
+with standard XML tools, for example on macOS or Linux:
+\begin{Verbatim}
+xmllint --noout --schema xtdb.xsd steel7.XTDB
+\end{Verbatim}
+The program reports each misspelt tag or attribute, each missing required
+attribute and each invalid number, with its line number.
+
+\paragraph{Encoding.} Files are UTF-8; only ASCII characters are
+recommended. The first line may be
+\verb|<?xml version="1.0" encoding="UTF-8"?>|. The root tag is \tag{XTDB}.
+A tag with its attributes, not counting nested tags, must not be longer
+than 2000 characters; it may be written on several lines.
+
+\paragraph{Upper and lower case.} Tag and attribute names are case
+sensitive, as in all XML: \tag{Phase} is correct, \tag{phase} is not. The
+\emph{values} that name elements, species, phases and functions are case
+insensitive: \att{Fe}, \att{FE} and \att{fe} are the same element.
+
+\paragraph{Identifiers.} The \att{Id} of an element, species, phase or
+function must start with a letter A--Z and in particular it must not
+contain the characters \verb|( ) : ; ,| or a space.
+\begin{itemize}
+\item Element: one or two letters, e.g.\ \att{FE}, \att{O} \att{C};
+  fictitious elements are allowed.
+\item Species: letters, digits and the characters \verb|+ - /|, max 24
+  characters, e.g.\ \att{MG}, \att{C1O2}, \att{FE/+2}, \att{K/CL}.
+\item Phase: letters, digits and \verb|_|, at most 24 characters, e.g.\
+  \att{BCC\_A2}, \att{Corundum}.
+\item Function (\tag{TPfun}): letters, digits and \verb|_|, at most 16
+  characters, e.g.\ \att{GHSERFE}, \att{GDIAMOND}.
+\end{itemize}
+The \att{Id} of a species or a function must not be abbreviated where
+it is used. A phase name may be abbreviated in the \att{Id} of a
+\tag{Parameter}, thus one should be careful using a phase name which
+can be an abbreviation of another, e.g.\ \att{AL2O3} and
+\att{AL2O3\_BIS} cannot both be used.  See Explanations,
+Section~\ref{ex-sec:lettercase}.
+
+\paragraph{Order.} The tags directly inside \tag{XTDB} may come in any order.
+It is recommended to write them in the order \tag{Defaults},
+\tag{DatabaseInfo}, \tag{Element}, \tag{Species}, \tag{TPfun}, \tag{Phase},
+\tag{Parameter}, \tag{Bibliography}. A reader must accept any order; a
+function may be used before it is defined.
+
+\paragraph{Numbers.} Numbers use a decimal point and optionally an exponent:
+\att{55.847}, \att{5.5847E+01}. A decimal comma is not allowed.
+
+\paragraph{Expressions.} The attribute \att{Expr} holds an expression of $T$
+and $P$ with the same syntax as the functions in a TDB file, for example
+\begin{Verbatim}
+Expr=" +117369-24.63*T+GHSERCC+GPCLIQ;"
+\end{Verbatim}
+The operators are \texttt{+ - * / **}; the functions \texttt{LN},
+\texttt{EXP}, \texttt{ERF} (the error function) and \texttt{GEIN}
+(\texttt{LOG} is not allowed, as some software takes it as the base-10
+logarithm), where
+$\mathrm{GEIN}(\theta)=1.5R\theta+3RT\ln(1-\exp(-\theta/T))$ is the
+Einstein function, see Explanations, Section~\ref{ex-sec:gein}; the variables
+\texttt{T}, \texttt{P} and \texttt{R} (gas constant); and the names of
+other functions defined by \tag{TPfun}.
+
+An expression is a sum of terms. A simple term is a signed number
+multiplied with powers of functions, \texttt{T} and \texttt{P}, e.g.\
+\texttt{-1.47721E-06*T**3}. A term may also be a simple term multiplied with
+one of these functions of a simple term, e.g.\
+\texttt{-26.908*T*LN(+T)}. A power is an integer; a negative power must be
+in parentheses, a positive one must not. There are no spaces inside a
+term, and the sign of the first term may be omitted. Terms must not be
+grouped with parentheses; a more complex argument of a function must be
+defined as a
+separate \tag{TPfun}. See Explanations, Section~\ref{ex-sec:expr}.
+
+A negative power after \texttt{**} must be surrounded by parentheses,
+e.g.\ \texttt{T**(-1)}.  In
+some software non-integer powers will be transformed by combining the
+\texttt{LN} and \texttt{EXP} functions.
+
+The expression ends with \texttt{;}. Inside an attribute the
+characters \verb|<|, \verb|>| and \verb|&| must be written
+\verb|&lt;|, \verb|&gt;| and \verb|&amp;|.
+
+\paragraph{Temperature ranges.} A function or parameter is valid from
+\att{LowT} to \att{HighT}. If they are missing, the values in \tag{Defaults}
+are used. If the expression changes at a breakpoint, the next range is given
+by a \tag{Trange} tag inside it, which starts at the \att{HighT} of the
+previous range.
+
+\paragraph{Unknown tags and attributes.} A reader should ignore a tag or
+attribute it does not know, with a warning, so that a file written by a newer
+program can still be read.
+
+\paragraph{Version.} The attribute \att{Version} of \tag{XTDB} gives the format
+version. This document is version 0.1.15. OC~7 still writes
+\att{Version="0.1.14"}; the files are the same.
+
+\paragraph{Reserved tags.} The tag \tag{Parameter2} is defined in the schema
+for future use, see Section~\ref{sec:reserved}. OC ignores it.
+
+% =================================================================
+\section{The tags}
+
+Each tag is described with: where it is placed, which tags it contains, a
+table of its attributes and an example. In the tables, ``Req.'' marks a
+required attribute.
+
+\subsection{File and defaults}
+
+\subsubsection*{\tag{XTDB}}
+The root of the file.
+\taginfo{nothing, it is the root}{all other tags}
+\begin{atts}
+\att{Version} & yes & text & format version, e.g.\ \att{0.1.15} \\
+\att{Software} & & text & program that wrote the file \\
+\att{Date} & & text & date written, \att{YYYY-MM-DD} \\
+\att{Signature} & & text & person responsible \\
+\end{atts}
+\begin{Verbatim}
+<XTDB Version="0.1.15" Software="OpenCalphad 7.006" Date="2026-12-07" >
+  ...
+</XTDB>
+\end{Verbatim}
+
+\subsubsection*{\tag{Defaults}}
+Default values used when an attribute is missing elsewhere.
+\taginfo{\tag{XTDB}}{nothing}
+\begin{atts}
+\att{LowT} & & number & default low temperature limit (K), normally 298.15 \\
+\att{HighT} & & number & default high temperature limit (K), normally 6000 \\
+\att{Bibref} & & text & default reference for parameters without
+  \att{Bibref} \\
+\att{Elements} & & text & elements always present, e.g.\ \att{"VA /-"}
+  (vacancy and electron) \\
+\att{DefaultModels} & & text & reserved \\
+\att{EEC} & & text & reserved: equi-entropy criterion \\
+\end{atts}
+\begin{Verbatim}
+<Defaults LowT="298.15" HighT="6000" Bibref="U.N. Known" Elements="VA /-" />
+\end{Verbatim}
+
+\subsubsection*{\tag{DatabaseInfo}}
+Free text about the database.
+\taginfo{\tag{XTDB}}{nothing}
+\begin{atts}
+\att{Info} & & text & description of the database \\
+\att{Software}, \att{Date}, \att{Signature} & & text & as in \tag{XTDB} \\
+\end{atts}
+
+\subsubsection*{\tag{AppendXTDB}}
+Names of extra files with more data, for example the model descriptions or a
+large bibliography. Each extra file has the root \tag{Appendix} instead of
+\tag{XTDB} and may contain the same tags.
+\taginfo{\tag{XTDB}}{nothing}
+\begin{atts}
+\att{Models} & & file name & file with \tag{Models} \\
+\att{Parameters} & & file name & file with \tag{Parameter} tags \\
+\att{TPfuns} & & file name & file with \tag{TPfun} tags \\
+\att{Bibliography} & & file name & file with \tag{Bibliography} \\
+\end{atts}
+
+Data from these files can be extracted in any order. A reader must
+therefore accept forward references, for example a \tag{Parameter}
+that uses a \tag{TPfun} defined later in the same file or in another
+appendix file. The order in which the appendix files are listed has
+no significance. A reader may ignore any \tag{TPfun} that is not used
+by a parameter it has accepted.
+
+\subsection{Elements, species and functions}
+
+\subsubsection*{\tag{Element}}
+An element of the periodic table, or the vacancy \att{VA} or the electron
+\att{/-}.
+\taginfo{\tag{XTDB}}{nothing}
+\begin{atts}
+\att{Id} & yes & name & element symbol, e.g.\ \att{FE} \\
+\att{Refstate} & & name & reference phase, e.g.\ \att{BCC\_A2}, \att{SER} \\
+\att{Mass} & & number & atomic mass (g/mol) \\
+\att{H298} & & number & $H(298.15)-H(0)$ of the reference state (J/mol) \\
+\att{S298} & & number & $S(298.15)$ of the reference state (J/mol/K) \\
+\end{atts}
+\begin{Verbatim}
+<Element Id="FE" Refstate="BCC_A2" Mass="5.584700E+01"
+         H298="4.489000E+03" S298="2.728000E+01" />
+\end{Verbatim}
+
+\subsubsection*{\tag{Species}}
+A species is a constituent of a phase: an element, a molecule, an ion, or for
+the MQMQA model a quadruplet. Each element is also a species, but it is
+recommended to include it in the species list.
+\taginfo{\tag{XTDB}}{nothing}
+\begin{atts}
+\att{Id} & yes & name & species name \\
+\att{Stoichiometry} & & text & elements and amounts, charge last, e.g.\
+  \att{C1O2}, \att{FE/+2}, \att{O/-2} \\
+\att{MQMQA} & & text & only for MQMQA quadruplets, see below \\
+\att{UNIQUAC} & & text & under development \\
+\end{atts}
+In \att{Stoichiometry} an element with a one letter name must be
+followed by its stoichiometric factor, thus \att{C1O} means carbon
+monoxide and \att{CO} means cobalt.  An element with a two letter
+name, or the last element, does not need a factor equal to unity,
+for example \att{MGO}. A fraction may be written with a slash, e.g.\
+\att{ALO3/2}, but this is not recommended because the slash also starts
+the charge; \att{ALO1.5} is safer.
+\begin{Verbatim}
+<Species Id="C1O"  Stoichiometry="C1O" />
+<Species Id="CO"   Stoichiometry="CO" />
+\end{Verbatim}
+A short \att{Id} can be used for molecules with complex stoichiometry.
+
+For an MQMQA quadruplet the attribute \att{MQMQA} holds the same text as the
+SPECIES line of a TDB file: the cations and anions followed by the
+coordination numbers $Z$. For a first-nearest-neighbour pair two more numbers
+follow (the stoichiometry of the salt).
+\begin{Verbatim}
+<Species Id="K/CL"    MQMQA="K/CL 6 6 6 1.00000 1.00000" />
+<Species Id="KMG/CL"  MQMQA="K,MG/CL 3 6 3" />
+<Species Id="MGNA/CLI" MQMQA="MG,NA/CL,I 6.8571429 3.4285714 3.4285714 3.4285714" />
+\end{Verbatim}
+The coordination numbers, $Z$, are part of the species and are never
+used as separate parameters.
+
+\paragraph{FNN and SNN pairs in MQMQA}
+
+In the MQMQA liquid phase the basic constituents are the First Nearest
+Neighbour (FNN) pairs with a single cation and a single anion.
+Between two FNN pairs there is always a Second Nearest Neigbour (SNN)
+pair with two cations (or anions).  There can also be a reciprocal
+quadruplet such as the species \att{MGNA/CLI} above.
+
+\subsubsection*{\tag{TPfun}}
+A named function of $T$ and $P$, used in other expressions.
+\taginfo{\tag{XTDB}}{\tag{Trange} for each further temperature range}
+\begin{atts}
+\att{Id} & yes & name & function name, e.g.\ \att{GHSERFE} \\
+\att{Expr} & yes & expression & expression in the first range \\
+\att{LowT} & & number & low temperature limit (default from
+  \tag{Defaults}) \\
+\att{HighT} & & number & upper limit of the first range \\
+\end{atts}
+
+\subsubsection*{\tag{Trange}}
+The next temperature range of a \tag{TPfun} or \tag{Parameter}. It starts at
+the \att{HighT} of the previous range.
+\taginfo{\tag{TPfun}, \tag{Parameter}}{nothing}
+\begin{atts}
+\att{Expr} & yes & expression & expression in this range \\
+\att{HighT} & & number & upper limit of this range (default from
+  \tag{Defaults}) \\
+\end{atts}
+\begin{Verbatim}[fontsize=\scriptsize]
+<TPfun Id="GHSERCR" HighT="2180"
+  Expr=" -8856.94+157.48*T-26.908*T*LN(+T)+.00189435*T**2-1.47721E-06*T**3+139250*T**(-1);" >
+  <Trange Expr="-34869.344+344.18*T-50*T*LN(+T)-2.88526E+32*T**(-9);" />
+</TPfun>
+\end{Verbatim}
+
+\subsection{Phases}
+
+\subsubsection*{\tag{Phase}}
+A phase with its sublattices, constituents and model.
+\taginfo{\tag{XTDB}}{\tag{Sublattices} (required), \tag{CrystalStructure},
+  \tag{AmendPhase}, \tag{DisorderedPart}, each at most once, in any order}
+\begin{atts}
+\att{Id} & yes & name & phase name, e.g.\ \att{BCC\_A2} \\
+\att{Configuration} & & keyword & the model for the configurational entropy
+  and the constituent fractions: \att{CEF} (default), \att{IDEAL} (CEF without
+  excess parameters), \att{I2SL} (ionic two-sublattice liquid), \att{MQMQA}
+  (modified quasichemical model in the quadruplet approximation);
+  \att{UNIQUAC} is under development \\
+\att{State} & & keyword & \att{G} gas, \att{L} liquid, \att{S} solid
+  (default) \\
+\end{atts}
+
+\subsubsection*{\tag{Sublattices}}
+\taginfo{\tag{Phase}}{one \tag{Constituents} for each sublattice}
+\begin{atts}
+\att{NumberOf} & yes & integer & number of sublattices \\
+\att{Multiplicities} & yes & numbers & number of sites on each sublattice,
+  separated by spaces \\
+\att{WyckoffPosition} & & text & reserved \\
+\end{atts}
+
+\subsubsection*{\tag{Constituents}}
+\taginfo{\tag{Sublattices}}{nothing}
+\begin{atts}
+\att{Sublattice} & yes & integer & sublattice number, from 1 \\
+\att{List} & yes & names & species Id on this sublattice, separated by spaces \\
+\end{atts}
+\begin{Verbatim}
+<Phase Id="BCC_A2" Configuration="CEF" State="S" >
+  <Sublattices NumberOf="2" Multiplicities="1 3" >
+    <Constituents Sublattice="1" List="CR FE MO SI V" />
+    <Constituents Sublattice="2" List="C VA" />
+  </Sublattices>
+  <AmendPhase Models="IHJBCC" />
+</Phase>
+\end{Verbatim}
+An ionic liquid has two sublattices, the first for cations and the
+second for vacancies, anions and neutrals; OC calculates the site
+numbers from the charges and by varying the charge of the vacancy so
+in this case the \att{Multiplicities} are in fact redundant:
+\begin{Verbatim}
+<Phase Id="IONIC_LIQUID" Configuration="I2SL" State="L" >
+  <Sublattices NumberOf="2" Multiplicities="6 4" >
+    <Constituents Sublattice="1" List="U+4" />
+    <Constituents Sublattice="2" List="O-2 VA O" />
+  </Sublattices>
+</Phase>
+\end{Verbatim}
+An MQMQA phase has one sublattice whose constituents are the neutral
+quadruplets, written with the suffix \att{-Q}:
+\begin{Verbatim}
+<Phase Id="MSCL" Configuration="MQMQA" State="L" >
+  <Sublattices NumberOf="1" Multiplicities="1" >
+    <Constituents Sublattice="1" List="K/CL-Q KMG/CL-Q MG/CL-Q" />
+  </Sublattices>
+</Phase>
+\end{Verbatim}
+
+\subsubsection*{\tag{CrystalStructure}}
+Information about the structure. Not used in calculations.  The tag may be
+repeated, for example for an ordered phase that describes several structures
+such as A1, L1$_2$ and L1$_0$.
+\taginfo{\tag{Phase}}{nothing}
+\begin{atts}
+\att{Prototype} & & text & prototype compound, e.g.\ \att{W} \\
+\att{PearsonSymbol} & & text & e.g.\ \att{cI2} \\
+\att{SpaceGroup} & & text & e.g.\ \att{Im-3m} \\
+\att{Strukturbericht} & & text & e.g.\ \att{A2} \\
+\end{atts}
+
+\subsubsection*{\tag{AmendPhase}}
+Additional contributions to the Gibbs energy of the phase, given as short
+model identifiers (Section~\ref{sec:models}).
+\taginfo{\tag{Phase}}{nothing}
+\begin{atts}
+\att{Models} & & identifiers & one or more model identifiers separated by
+  spaces, e.g.\ \att{"IHJBCC BCC4PERM"} \\
+\att{Model} & & & old spelling of \att{Models}, accepted when reading \\
+\att{Permutation} & & text & reserved \\
+\end{atts}
+
+\subsubsection*{\tag{DisorderedPart}}
+The Gibbs energy of an ordered phase can have a separate disordered
+part, as for the ordered fcc and bcc phases with 4 sublattices for
+ordering. The parameters of the disordered part are given with the
+same phase name but with fewer sublattices, see
+Section~\ref{sec:params}.  \taginfo{\tag{Phase}}{nothing}
+\begin{atts}
+\att{Sum} & & integer & the first \att{Sum} sublattices are merged into one
+  in the disordered part \\
+\att{Subtract} & & \att{Y}/\att{N} & \att{Y}: the ordered part is also
+  calculated with the disordered fractions and subtracted, so that it is
+  zero when the phase is disordered \\
+\att{Disordered} & & name & reserved \\
+\end{atts}
+\begin{Verbatim}
+<Phase Id="FCC_4SL" Configuration="CEF" State="S" >
+  <Sublattices NumberOf="5" Multiplicities="0.25 0.25 0.25 0.25 1" >
+    <Constituents Sublattice="1" List="AL FE" />
+    <Constituents Sublattice="2" List="AL FE" />
+    <Constituents Sublattice="3" List="AL FE" />
+    <Constituents Sublattice="4" List="AL FE" />
+    <Constituents Sublattice="5" List="VA" />
+  </Sublattices>
+  <DisorderedPart Sum="4" Subtract="Y" />
+  <AmendPhase Models="IHJREST FCC4PERM" />
+</Phase>
+\end{Verbatim}
+
+\subsubsection*{\tag{TernaryGroups}}
+The ternary extrapolation of the excess parameters in an MQMQA phase, with
+the same syntax as the GROUPS and EXCEPTIONS of a TDB file. All cations (and
+anions) in the same group use Kohler extrapolation between them; a cation in
+a different group is a Toop constituent.
+\taginfo{\tag{XTDB}}{nothing}
+\begin{atts}
+\att{Phase} & yes & name & the MQMQA phase \\
+\att{Groups} & yes & text & cation groups, \att{/}, anion groups; each group
+  ends with \att{;} \\
+\att{Exceptions} & & text & ternaries extrapolated differently from the
+  groups \\
+\end{atts}
+\begin{Verbatim}
+<TernaryGroups Phase="MSCL" Groups="K NA ; U2 U3Q ; U ; / CL ;" />
+\end{Verbatim}
+
+% -----------------------------------------------------------------
+\subsection{Parameters}\label{sec:params}
+
+\subsubsection*{\tag{Parameter}}
+A model parameter: a function of $T$ and $P$ that is multiplied with
+constituent fractions in the Gibbs energy of a phase.
+\taginfo{\tag{XTDB}}{\tag{Trange} for each further temperature range}
+\begin{atts}
+\att{Id} & yes & text & parameter identifier, see below \\
+\att{Expr} & yes & expression & expression in the first range \\
+\att{LowT} & & number & low temperature limit \\
+\att{HighT} & & number & upper limit of the first range \\
+\att{Bibref} & & text & reference, an \att{Id} in \tag{Bibliography} \\
+\end{atts}
+
+The identifier has the same form as in a TDB file:
+\begin{center}
+\textit{property}\texttt{(}\textit{phase}\texttt{,}%
+\textit{constituent array}\texttt{;}\textit{degree}\texttt{)}
+\end{center}
+\begin{itemize}
+\item \textit{property}: \att{G} Gibbs energy (\att{L} is accepted for
+  excess parameters), \att{TC} Curie or N\'eel temperature, \att{BMAG}
+  average Bohr magneton number (\att{BMAGN} accepted when reading),
+  \att{CT} Curie and \att{NT} N\'eel temperature (model IHJQX), \att{LNTH}
+  logarithm of the Einstein temperature, \att{G2} for the liquid two-state
+  model.
+\item \textit{constituent array}: the constituents of each sublattice,
+  sublattices separated by \att{:}, interacting constituents in one
+  sublattice separated by \att{,}.  The parameter is multiplied with
+  the fraction of the specified constituent on the sublattice.  A
+  \att{*} means the fraction is replaced by unity.
+\item \textit{degree}: the degree of a Redlich-Kister binary term or a
+  ternary composition dependent term, 0 for an end member.
+\end{itemize}
+\begin{Verbatim}
+<Parameter Id="G(LIQUID,AL,FE;0)" Expr=" -88090+19.8*T;" Bibref="08SUN" />
+<Parameter Id="TC(BCC_A2,CR:C;0)" Expr=" -311.5;" Bibref="REF101" />
+<Parameter Id="G(FCC_4SL,*:*:AL,FE:AL,FE:VA;0)" Expr=" +SFALFE;"
+           Bibref="08CON" />
+\end{Verbatim}
+For a phase with \tag{DisorderedPart} the parameters of the disordered part
+have the same phase name but the merged sublattices as one:
+\begin{Verbatim}
+<Parameter Id="G(FCC_4SL,AL:VA;0)" Expr=" +GHSERAL;" Bibref="91DIN" />
+\end{Verbatim}
+
+\paragraph{MQMQA excess parameters.} For an MQMQA phase the constituent array
+lists the quadruplets involved, and after \att{;} a letter and the exponents
+of the excess term, as in the TDB file:
+\begin{Verbatim}
+<Parameter Id="G(MSCL,K/CL-Q,KMG/CL-Q,MG/CL-Q;G,1,0,0)"
+           Expr=" +1662.15-0.5065*T;" Bibref="REF" />
+\end{Verbatim}
+According to the MQMQA model only one of the quadruplets in an excess
+parameter should be an SNN constituent, the other 2 (or 3 for a
+ternary) should be FNN pairs.
+
+The letter \att{G} marks a Gibbs energy parameter. (The other letters and
+the meaning of the exponents: to be completed.)
+
+% -----------------------------------------------------------------
+\subsection{Model identifiers}\label{sec:models}
+
+The models are referred to by short identifiers in \tag{AmendPhase}. A full
+description of each model belongs to a separate model description, not to
+the XTDB file.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Identifier & Model \\ \midrule
+\att{IHJBCC} & Inden-Hillert-Jarl magnetic model, bcc ($p=0.40$);
+  parameters TC, BMAG \\
+\att{IHJREST} & the same for other lattices ($p=0.28$) \\
+\att{IHJQX} & Inden-Hillert-Jarl model as modified by Qing and Xiong;
+  parameters CT, NT, BMAG \\
+\att{GEIN} & Einstein model for the low temperature heat capacity;
+  parameter LNTH \\
+\att{LIQ2STATE} & two-state model joining the liquid and the amorphous
+  phase; parameters LNTH, G2 \\
+\att{FCC4PERM} & 4-sublattice ordering on fcc; the parameters of
+  permutations of the same end member or interaction are given only once \\
+\att{BCC4PERM} & the same for bcc \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsubsection*{\tag{Models}}
+Descriptions of the models with their model parameter identifiers (MPID),
+the \textit{property} used in the \att{Id} of a \tag{Parameter}. Normally
+in a file given by \tag{AppendXTDB}. OC reads but does not use them; it
+knows the models by their identifiers. See Explanations,
+Section~\ref{ex-sec:modelapp}.
+\taginfo{\tag{XTDB} or \tag{Appendix}}{\tag{Magnetic}, \tag{Einstein},
+  \tag{Liquid2state}, \tag{Volume}, \tag{EEC}}
+
+\subsubsection*{\tag{Magnetic}, \tag{Einstein}, \tag{Liquid2state},
+  \tag{Volume}, \tag{EEC}}
+One model each. \tag{Magnetic}: the magnetic models IHJBCC, IHJREST and
+IHJQX. \tag{Einstein}: the low temperature vibrational model GEIN.
+\tag{Liquid2state}: the liquid two-state model LIQ2STATE. \tag{Volume}: a
+model for the molar volume. \tag{EEC}: the equi-entropy criterion, which
+applies to the whole database.
+\taginfo{\tag{Models}}{nothing}
+\begin{atts}
+\att{Id} & yes & name & the model identifier, used in \tag{AmendPhase} \\
+\att{MPID1}, \att{MPID2}, \att{MPID3} & & name & the model parameter
+  identifiers, e.g.\ \att{BMAG}, \att{TC} for \tag{Magnetic} \\
+\att{MPID} & & name & as \att{MPID1}, for a model with one identifier \\
+\att{Bibref} & & text & where the model is described \\
+\end{atts}
+\begin{Verbatim}
+<Models>
+  <Magnetic Id="IHJBCC" MPID1="TC" MPID2="BMAG" Bibref="82Her" />
+  <Einstein Id="GEIN" MPID1="LNTH" Bibref="01Che" />
+</Models>
+\end{Verbatim}
+
+% -----------------------------------------------------------------
+\subsection{Arranging parameters by system}
+
+\subsubsection*{\tag{UnarySystems}, \tag{BinarySystem}, \tag{TernarySystem}}
+Optional tags that enclose the \tag{Parameter} tags of an assessed system,
+to simplify the maintenance of a database. They have no influence on the
+calculations; a parameter can also be outside these tags. See
+Explanations, Section~\ref{ex-sec:subsys}.
+\taginfo{\tag{XTDB}}{\tag{Parameter}}
+\begin{atts}
+\att{Species} & & names & the constituents of the system, separated by
+  spaces \\
+\att{Element} & & names & the same with element names \\
+\att{Bibref} & & text & the main references of the assessment \\
+\att{CalcDia} & & text & software specific commands to calculate a
+  diagram; the software is given in \tag{XTDB} \\
+\end{atts}
+\begin{Verbatim}
+<BinarySystem Species="C CO" Bibref="87FER1" >
+  <Parameter Id="G(LIQUID,C,CO;0)" Expr=" -107940.6+24.956*T;" Bibref="87FER1" />
+</BinarySystem>
+\end{Verbatim}
+
+% -----------------------------------------------------------------
+\subsection{Reserved tags}\label{sec:reserved}
+
+\subsubsection*{\tag{Parameter2}}
+Reserved for parameters given with a separate model parameter identifier
+and phase, see Explanations, Section~\ref{ex-sec:mpid}. The attributes
+are those of \tag{Parameter} and \att{MPID} and \att{Phase}.
+
+% -----------------------------------------------------------------
+\subsection{References}
+
+\subsubsection*{\tag{Bibliography}}
+\taginfo{\tag{XTDB}}{\tag{Bibitem} tags}
+
+\subsubsection*{\tag{Bibitem}}
+A short text reference. Each \att{Bibref} of a parameter should have a
+\tag{Bibitem}.
+\taginfo{\tag{Bibliography}}{nothing}
+\begin{atts}
+\att{Id} & yes & text & the reference identifier \\
+\att{Text} & & text & the reference \\
+\att{Date}, \att{Sign} & & text & when and by whom the item was added \\
+\end{atts}
+\begin{Verbatim}
+<Bibliography>
+  <Bibitem Id="91DIN" Text="A T Dinsdale, Calphad 15 (1991) 317-425" />
+</Bibliography>
+\end{Verbatim}
+
+\section{Examples and changes}
+Complete XTDB files for Al-C and Al-Li are given in the Explanations,
+Section~\ref{ex-sec:complete}. The changes since the 2025 paper are
+listed in the Explanations, Section~\ref{ex-sec:changes}.
+
+\end{document}
